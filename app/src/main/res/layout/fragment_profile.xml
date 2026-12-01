@@ -381,26 +381,22 @@
                     android:layout_marginTop="12dp"
                     android:layout_marginBottom="12dp" />
 
-                <!-- Action Button: Reset Local Map Data -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_clear_map_data"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Reset Local Map History"
-                    android:textColor="?attr/colorError"
-                    app:strokeColor="?attr/colorError" />
-
-                <!-- Action Button: Logout -->
+                <!-- Log Out (Theme-Matched Error Container) -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/logout_btn"
-                    style="?attr/materialButtonOutlinedStyle"
+                    style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Logout"
-                    android:backgroundTint="#FF0000"
-                    android:textColor="?attr/colorError"
-                    app:strokeColor="?attr/colorError" />
+                    android:layout_height="48dp"
+                    android:layout_marginTop="10dp"
+                    android:text="Log Out"
+                    android:textColor="?attr/colorOnErrorContainer"
+                    android:textStyle="bold"
+                    app:backgroundTint="?attr/colorErrorContainer"
+                    app:cornerRadius="14dp"
+                    app:icon="@android:drawable/ic_lock_power_off"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconTint="?attr/colorOnErrorContainer" />
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

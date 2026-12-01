@@ -13,7 +13,7 @@
         android:layout_width="32dp"
         android:layout_height="wrap_content"
         android:text="#1"
-        android:textColor="#5E4B8B"
+        android:textColor="?attr/colorPrimary"
         android:textSize="15sp"
         android:textStyle="bold" />
 
@@ -29,7 +29,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Explorer"
-            android:textColor="#1C1B1F"
+            android:textColor="?attr/colorOnSurface"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -39,7 +39,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="0 zones • 0.0 mi"
-            android:textColor="#49454F"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -48,7 +48,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="0 XP"
-        android:textColor="#1C1B1F"
+        android:textColor="?attr/colorOnSurface"
         android:textSize="14sp"
         android:textStyle="bold" />
 

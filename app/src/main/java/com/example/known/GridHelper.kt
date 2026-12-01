@@ -7,8 +7,10 @@ import kotlin.math.floor
 
 
 object GridHelper {
+    // Each grid square is 0.0015 degrees wide/tall (roughly a 150m x 150m city block)
     const val CELL_SIZE = 0.0015
 
+    // Convert any GPS coordinate into its matching grid square ID (like "27180_-49320")
     fun getCellId(lat: Double, lng: Double): String {
         val latIdx = floor(lat / CELL_SIZE).toLong()
         val lngIdx = floor(lng / CELL_SIZE).toLong()
@@ -20,6 +22,7 @@ object GridHelper {
         val isSpecialBonus: Boolean
     )
 
+    // Turn a cell ID back into its 4 corner coordinates so Google Maps can draw the square polygon
     fun getCellCorners(cellId: String): List<LatLng> {
         val parts = cellId.split("_")
         val latIdx = parts[0].toLong()
@@ -44,20 +47,5 @@ object GridHelper {
         val avgLat = corners.map { it.latitude }.average()
         val avgLng = corners.map { it.longitude }.average()
         return LatLng(avgLat, avgLng)
-    }
-
-    fun getVisibleCellIds(bounds: LatLngBounds): List<String> {
-        val minLatIdx = floor(bounds.southwest.latitude / CELL_SIZE).toLong()
-        val maxLatIdx = floor(bounds.northeast.latitude / CELL_SIZE).toLong()
-        val minLngIdx = floor(bounds.southwest.longitude / CELL_SIZE).toLong()
-        val maxLngIdx = floor(bounds.northeast.longitude / CELL_SIZE).toLong()
-
-        val cellIds = mutableListOf<String>()
-        for (latIdx in minLatIdx..maxLatIdx) {
-            for (lngIdx in minLngIdx..maxLngIdx) {
-                cellIds.add("${latIdx}_${lngIdx}")
-            }
-        }
-        return cellIds
     }
 }

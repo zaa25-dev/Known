@@ -2,13 +2,17 @@ package com.example.known
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -29,7 +33,8 @@ import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.MapColorScheme
 import com.google.android.gms.maps.model.Polygon
 import com.google.android.gms.maps.model.PolygonOptions
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -64,8 +69,7 @@ class MapFragment : Fragment(), OnMapReadyCallback {
     private val activeBonusCells = mutableMapOf<String, BonusCell>()
     private val renderedBonusPolygons = mutableMapOf<String, Polygon>()
 
-
-    // need location permissions
+    // Ask for location access when the map loads so we can actually track where the user walks
     private val locationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -106,7 +110,8 @@ class MapFragment : Fragment(), OnMapReadyCallback {
         googleMap = map
         googleMap.mapColorScheme = MapColorScheme.DARK
 
-        // Load saved cells FIRST so visitedCells is ready before the first GPS fix arrives
+        // Pull existing visited squares from Firestore before starting GPS
+        // so we don't accidentally count old turf as brand new
         viewLifecycleOwner.lifecycleScope.launch {
             val saved = FirebaseRepository.loadVisitedCells()
             if (saved.isNotEmpty()) {
@@ -116,60 +121,96 @@ class MapFragment : Fragment(), OnMapReadyCallback {
             checkAndRequestPermissions()
         }
 
+        // Redraw whichever squares are inside the camera view whenever the user pans or zooms
         googleMap.setOnCameraIdleListener {
             renderVisibleGrid()
         }
 
-        // Tap the square to see details about it.
-        // Will add: Points this specific square has given you and how many times you've visited it.
+        // Handle taps on either a glowing gold bonus square or a regular explored square
         googleMap.setOnPolygonClickListener { polygon ->
             val tag = polygon.tag as? String ?: return@setOnPolygonClickListener
 
-            // 1. Handle Gold Bonus Square tap
+            // Gold bonus square tapped — show the countdown and Navigate button
             if (tag.startsWith("BONUS:")) {
                 val cellId = tag.removePrefix("BONUS:")
                 val bonus = activeBonusCells[cellId] ?: return@setOnPolygonClickListener
                 val minsLeft = ((bonus.expiresAt - System.currentTimeMillis()) / 60_000L).coerceAtLeast(1L)
 
-                MaterialAlertDialogBuilder(requireContext())
-                    .setTitle("2.5x High-Value Bonus Zone")
-                    .setMessage(
-                        "Reward: +250 XP\n" +
-                                "Time Remaining: ~$minsLeft mins\n\n" +
-                                "Travel into this gold square before it expires to claim the bonus."
-                    )
-                    .setNegativeButton("Close", null)
-                    .setPositiveButton("Navigate") { _, _ ->
-                        openGoogleMapsNavigation(cellId)
-                    }
-                    .show()
+                showBonusBottomSheet(cellId, minsLeft)
                 return@setOnPolygonClickListener
             }
 
-            // 2. Handle already-explored purple/silver square tap
+            // Regular visited square tapped — show tier, visit count, and first discovery date
             val data = visitedCells[tag] ?: return@setOnPolygonClickListener
-            val dateStr = SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.US)
-                .format(Date(data.firstVisitedTimestamp))
-
-            val tierLabel = when {
-                data.visitCount == 1 -> "Newly Discovered (Tier 1)"
-                data.visitCount in 2..3 -> "Familiar Route (Tier 2)"
-                data.visitCount in 4..6 -> "Frequent Territory (Tier 3)"
-                else -> "Mastered Zone (Tier 4)"
-            }
-
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Zone $tag")
-                .setMessage(
-                    "Status: $tierLabel\n" +
-                            "Total Visits: ${data.visitCount}\n" +
-                            "First Explored: $dateStr"
-                )
-                .setPositiveButton("Close", null)
-                .show()
+            showCellDetailsBottomSheet(data)
         }
     }
 
+    // Pop open the shared bottom sheet with tier and visit stats for an explored square
+    private fun showCellDetailsBottomSheet(data: CellData) {
+        val dialog = BottomSheetDialog(requireContext())
+        val sheetView = layoutInflater.inflate(R.layout.bottom_sheet_details, null)
+
+        val tvTitle = sheetView.findViewById<TextView>(R.id.tv_sheet_title)
+        val tvSubtitle = sheetView.findViewById<TextView>(R.id.tv_sheet_subtitle)
+        val tvRow1Label = sheetView.findViewById<TextView>(R.id.tv_row1_label)
+        val tvRow1Value = sheetView.findViewById<TextView>(R.id.tv_row1_value)
+        val tvRow2Label = sheetView.findViewById<TextView>(R.id.tv_row2_label)
+        val tvRow2Value = sheetView.findViewById<TextView>(R.id.tv_row2_value)
+
+        val dateStr = SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.US)
+            .format(Date(data.firstVisitedTimestamp))
+
+        val tierLabel = when {
+            data.visitCount == 1 -> "Newly Discovered (Tier 1)"
+            data.visitCount in 2..3 -> "Familiar Route (Tier 2)"
+            data.visitCount in 4..6 -> "Frequent Territory (Tier 3)"
+            else -> "Mastered Zone (Tier 4)"
+        }
+
+        tvTitle.text = "Sector ${data.cellId}"
+        tvSubtitle.text = tierLabel
+        tvRow1Label.text = "Total Visits"
+        tvRow1Value.text = "${data.visitCount}"
+        tvRow2Label.text = "First Explored"
+        tvRow2Value.text = dateStr
+
+        dialog.setContentView(sheetView)
+        dialog.show()
+    }
+
+    // Same bottom sheet layout, just swapped to show +250 XP reward, expiration timer,
+    // and a Google Maps launch button
+    private fun showBonusBottomSheet(cellId: String, minsLeft: Long) {
+        val dialog = BottomSheetDialog(requireContext())
+        val sheetView = layoutInflater.inflate(R.layout.bottom_sheet_details, null)
+
+        val tvTitle = sheetView.findViewById<TextView>(R.id.tv_sheet_title)
+        val tvSubtitle = sheetView.findViewById<TextView>(R.id.tv_sheet_subtitle)
+        val tvRow1Label = sheetView.findViewById<TextView>(R.id.tv_row1_label)
+        val tvRow1Value = sheetView.findViewById<TextView>(R.id.tv_row1_value)
+        val tvRow2Label = sheetView.findViewById<TextView>(R.id.tv_row2_label)
+        val tvRow2Value = sheetView.findViewById<TextView>(R.id.tv_row2_value)
+        val btnNavigate = sheetView.findViewById<MaterialButton>(R.id.btn_sheet_navigate)
+
+        tvTitle.text = "2.5x High-Value Bonus Zone"
+        tvSubtitle.text = "Travel into this square before it expires"
+        tvRow1Label.text = "Bonus Reward"
+        tvRow1Value.text = "+250 XP"
+        tvRow2Label.text = "Time Remaining"
+        tvRow2Value.text = "~$minsLeft mins"
+
+        btnNavigate.visibility = View.VISIBLE
+        btnNavigate.setOnClickListener {
+            dialog.dismiss()
+            openGoogleMapsNavigation(cellId)
+        }
+
+        dialog.setContentView(sheetView)
+        dialog.show()
+    }
+
+    // Only draw squares that are actually visible on screen right now
     private fun renderVisibleGrid() {
         if (!::googleMap.isInitialized) return
 
@@ -210,6 +251,7 @@ class MapFragment : Fragment(), OnMapReadyCallback {
         renderBonusGrid(bounds)
     }
 
+    // Draw the active gold bonus zones
     private fun renderBonusGrid(bounds: LatLngBounds) {
         val iterator = renderedBonusPolygons.iterator()
         while (iterator.hasNext()) {
@@ -240,6 +282,7 @@ class MapFragment : Fragment(), OnMapReadyCallback {
         }
     }
 
+    // Keep up to 3 unvisited gold bonus squares spawned within ~200-600m of where the player is standing
     private fun ensureBonusSquaresAround(lat: Double, lng: Double) {
         val now = System.currentTimeMillis()
 
@@ -264,7 +307,6 @@ class MapFragment : Fragment(), OnMapReadyCallback {
         }
     }
 
-    // Different colors for how many times you've visited a certain square.
     private fun applyCoverageStyle(polygon: Polygon, visits: Int) {
         polygon.fillColor = when {
             visits == 1 -> 0x55B0BEC5.toInt()     // Soft Silver (1 visit)
@@ -311,9 +353,7 @@ class MapFragment : Fragment(), OnMapReadyCallback {
         )
     }
 
-    // Everytime you opened the map tab,it would award you points for doing nothing.
-    // This requires that if you open the map, we won't award you points until you've started going
-    // to other squares.
+    // Watch GPS updates and unlock a new square whenever the player crosses into a different grid cell
     private fun setupLocationCallback() {
         locationCallback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
@@ -323,23 +363,24 @@ class MapFragment : Fragment(), OnMapReadyCallback {
 
                 ensureBonusSquaresAround(location.latitude, location.longitude)
 
-                // On launch, anchor the starting cell without awarding repeat XP
+                val prefs = requireContext().getSharedPreferences("known_prefs", Context.MODE_PRIVATE)
+                val savedLastCellId = prefs.getString("last_recorded_cell_id", null)
+
                 if (isFirstLocationFix) {
                     googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(currentLatLng, 16f))
                     isFirstLocationFix = false
                     lastCellId = currentCellId
 
-                    // Only count on launch if this starting cell has NEVER been discovered before
-                    if (currentCellId !in visitedCells) {
+                    if (currentCellId !in visitedCells && currentCellId != savedLastCellId) {
                         recordCellEntry(currentCellId)
                     } else {
+                        prefs.edit().putString("last_recorded_cell_id", currentCellId).apply()
                         renderVisibleGrid()
                     }
                     return
                 }
 
-                // Award XP & increment visits only when moving into a different square
-                if (currentCellId != lastCellId) {
+                if (currentCellId != lastCellId && currentCellId != savedLastCellId) {
                     lastCellId = currentCellId
                     recordCellEntry(currentCellId)
                 }
@@ -347,7 +388,12 @@ class MapFragment : Fragment(), OnMapReadyCallback {
         }
     }
 
+    // Save the newly entered square, calculate XP, check if it claimed a gold bonus,
+    // and update today's Daily Bounty
     private fun recordCellEntry(cellId: String) {
+        val prefs = requireContext().getSharedPreferences("known_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putString("last_recorded_cell_id", cellId).apply()
+
         val now = System.currentTimeMillis()
         val existing = visitedCells[cellId]
         val isNewDiscovery = (existing == null)
@@ -382,12 +428,28 @@ class MapFragment : Fragment(), OnMapReadyCallback {
             isSpecialBonus = claimedBonus
         )
 
-        // Sync cell visit & XP to Firestore in the background
         FirebaseRepository.recordCellVisit(
             cellId = cellId,
             mode = "EXPLORE",
             reward = reward
         )
+
+        // Check if stepping into this square counts toward today's quest,
+        // and hand out bonus XP if it finishes it
+        val questBonusXp = DailyQuestManager.recordProgress(
+            context = requireContext(),
+            isNewDiscovery = isNewDiscovery,
+            isSpecialBonus = claimedBonus
+        )
+        if (questBonusXp > 0) {
+            Toast.makeText(
+                requireContext(),
+                "Daily Bounty Complete! +$questBonusXp XP",
+                Toast.LENGTH_LONG
+            ).show()
+
+            FirebaseRepository.awardBonusXp(questBonusXp)
+        }
 
         renderVisibleGrid()
     }
@@ -404,23 +466,21 @@ class MapFragment : Fragment(), OnMapReadyCallback {
         }
     }
 
-    // I see a high value square on the map and I want to claim it.
-    // Open Google Maps and navigate me to it so I can claim it.
+    // Launch turn-by-turn directions to the center of the selected gold bonus square
     private fun openGoogleMapsNavigation(cellId: String) {
         val center = GridHelper.getCellCenter(cellId)
-        val navUri = android.net.Uri.parse("google.navigation:q=${center.latitude},${center.longitude}")
-        val mapIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, navUri).apply {
+        val navUri = Uri.parse("google.navigation:q=${center.latitude},${center.longitude}")
+        val mapIntent = Intent(Intent.ACTION_VIEW, navUri).apply {
             setPackage("com.google.android.apps.maps")
         }
 
         if (mapIntent.resolveActivity(requireContext().packageManager) != null) {
             startActivity(mapIntent)
         } else {
-            // Fallback for devices without Google Maps installed
-            val webUri = android.net.Uri.parse(
+            val webUri = Uri.parse(
                 "https://www.google.com/maps/dir/?api=1&destination=${center.latitude},${center.longitude}"
             )
-            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, webUri))
+            startActivity(Intent(Intent.ACTION_VIEW, webUri))
         }
     }
 

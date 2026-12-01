@@ -69,52 +69,6 @@ object FirebaseRepository {
         }
     }
 
-    // Check if the user has already chosen a custom username ( to be added soon)
-    suspend fun hasCompletedUsernameSetup(): Boolean {
-        val uid = auth.currentUser?.uid ?: return false
-        return try {
-            val doc = db.collection("users").document(uid).get().await()
-            doc.getBoolean("hasSetUsername") ?: false
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    // Your typical "this username was taken" prompt
-    suspend fun claimCustomUsername(rawUsername: String): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(Exception("Not signed in"))
-        val cleanName = rawUsername.trim()
-
-        if (cleanName.length !in 3..20) {
-            return Result.failure(Exception("Username must be 3–20 characters."))
-        }
-        if (!cleanName.matches(Regex("^[a-zA-Z0-9_]+$"))) {
-            return Result.failure(Exception("Only letters, numbers, and underscores allowed."))
-        }
-
-        return try {
-            val existing = db.collection("users")
-                .whereEqualTo("usernameLower", cleanName.lowercase())
-                .get()
-                .await()
-
-            val takenBySomeoneElse = existing.documents.any { it.id != uid }
-            if (takenBySomeoneElse) {
-                return Result.failure(Exception("That username is already taken."))
-            }
-
-            val updates = mapOf(
-                "username" to cleanName,
-                "usernameLower" to cleanName.lowercase(),
-                "hasSetUsername" to true
-            )
-            db.collection("users").document(uid).set(updates, SetOptions.merge()).await()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
     // Get all their information ready from the database for them
     suspend fun getCurrentUserProfile(): UserProfile? {
         val user = auth.currentUser ?: return null
@@ -196,6 +150,7 @@ object FirebaseRepository {
             }
         }
 
+
         val userRef = db.collection("users").document(uid)
         val cellRef = userRef.collection("visited_cells").document(cellId)
 
@@ -223,6 +178,17 @@ object FirebaseRepository {
             }
             userRef.set(userUpdates, SetOptions.merge())
         }
+    }
+
+    // Award standalone bonus XP (such as Daily Bounty rewards) without double-counting visits or miles
+    fun awardBonusXp(xp: Int) {
+        if (xp <= 0) return
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("users").document(uid)
+            .set(
+                mapOf("totalXp" to FieldValue.increment(xp.toLong())),
+                SetOptions.merge()
+            )
     }
 
     // 4. Load all visited cells for the signed-in user
