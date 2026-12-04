@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.fragment.app.Fragment
@@ -18,6 +19,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -29,6 +31,16 @@ class FeedFragment : Fragment() {
     private lateinit var tvEmptyLeaderboard: TextView
     private lateinit var tvRefresh: TextView
     private lateinit var btnOpenMapHvz: MaterialButton
+
+    // Turf Mode toggle views
+    private lateinit var cardTurfMode: MaterialCardView
+    private lateinit var tvTurfBadge: TextView
+    private lateinit var tvTurfModeDesc: TextView
+    private lateinit var switchTurfMode: MaterialSwitch
+
+    // Turf Lost alert views
+    private lateinit var cardLostTiles: MaterialCardView
+    private lateinit var containerLostTiles: LinearLayout
 
     // Daily Bounty views
     private lateinit var cardDailyQuest: MaterialCardView
@@ -72,6 +84,16 @@ class FeedFragment : Fragment() {
         tvRefresh = view.findViewById(R.id.tv_refresh_leaderboard)
         btnOpenMapHvz = view.findViewById(R.id.btn_open_map_hvz)
 
+        // Bind Turf Mode card views
+        cardTurfMode = view.findViewById(R.id.card_turf_mode)
+        tvTurfBadge = view.findViewById(R.id.tv_turf_badge)
+        tvTurfModeDesc = view.findViewById(R.id.tv_turf_mode_desc)
+        switchTurfMode = view.findViewById(R.id.switch_turf_mode)
+
+        // Bind Turf Lost alerts card views
+        cardLostTiles = view.findViewById(R.id.card_lost_tiles)
+        containerLostTiles = view.findViewById(R.id.container_lost_tiles)
+
         // Bind Daily Bounty card views
         cardDailyQuest = view.findViewById(R.id.card_daily_quest)
         tvQuestBadge = view.findViewById(R.id.tv_quest_badge)
@@ -80,6 +102,8 @@ class FeedFragment : Fragment() {
         tvQuestDesc = view.findViewById(R.id.tv_quest_desc)
         progressDailyQuest = view.findViewById(R.id.progress_daily_quest)
         tvQuestCounter = view.findViewById(R.id.tv_quest_counter)
+
+        setupTurfModeToggle()
 
         rvLeaderboard.layoutManager = LinearLayoutManager(requireContext())
         rvLeaderboard.adapter = adapter
@@ -98,16 +122,91 @@ class FeedFragment : Fragment() {
 
         tvRefresh.setOnClickListener {
             loadLeaderboard()
+            loadLostTiles()
         }
 
         bindDailyQuest()
+        loadLostTiles()
         loadLeaderboard()
     }
 
-    // Re-sync the quest progress bar every time you come back to this tab from the map
+    // Sync the opt-in Turf Wars toggle with SharedPreferences
+    private fun setupTurfModeToggle() {
+        val prefs = requireContext().getSharedPreferences("known_prefs", Context.MODE_PRIVATE)
+        val enabled = prefs.getBoolean("turf_mode_enabled", false)
+        switchTurfMode.isChecked = enabled
+        updateTurfModeCardText(enabled)
+
+        // Tapping anywhere on the card also toggles the switch
+        cardTurfMode.setOnClickListener {
+            switchTurfMode.toggle()
+        }
+
+        switchTurfMode.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("turf_mode_enabled", isChecked).apply()
+            updateTurfModeCardText(isChecked)
+            loadLostTiles()
+        }
+    }
+
+    private fun updateTurfModeCardText(enabled: Boolean) {
+        if (enabled) {
+            tvTurfBadge.text = "ACTIVE ON MAP"
+            tvTurfModeDesc.text = "On — rival turf shows in red. Walk into tiles to fortify or capture."
+        } else {
+            tvTurfBadge.text = "OPTIONAL MODE"
+            tvTurfModeDesc.text = "Off — map shows only your personal exploration."
+        }
+    }
+
+    // Load any territories captured by rivals and allow tapping to jump straight to that square
+    private fun loadLostTiles() {
+        val prefs = requireContext().getSharedPreferences("known_prefs", Context.MODE_PRIVATE)
+        val turfEnabled = prefs.getBoolean("turf_mode_enabled", false)
+
+        if (!turfEnabled) {
+            cardLostTiles.visibility = View.GONE
+            return
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val lostList = FirebaseRepository.getLostTiles()
+            if (lostList.isEmpty()) {
+                cardLostTiles.visibility = View.GONE
+                return@launch
+            }
+
+            cardLostTiles.visibility = View.VISIBLE
+            containerLostTiles.removeAllViews()
+
+            for (alert in lostList) {
+                val row = TextView(requireContext()).apply {
+                    text = "${alert.capturedByName} captured one of your territories  →"
+                    setTextColor(
+                        MaterialColors.getColor(
+                            this,
+                            com.google.android.material.R.attr.colorOnErrorContainer,
+                            Color.WHITE
+                        )
+                    )
+                    textSize = 14f
+                    setPadding(0, 12, 0, 12)
+                    setOnClickListener {
+                        prefs.edit().putString("focus_cell_id", alert.cellId).apply()
+                        val bottomNav = requireActivity().findViewById<BottomNavigationView>(R.id.bottomNav)
+                        bottomNav?.selectedItemId = R.id.map
+                    }
+                }
+                containerLostTiles.addView(row)
+            }
+        }
+    }
+
+    // Re-sync the quest progress bar and lost tiles every time you come back to this tab from the map
     override fun onResume() {
         super.onResume()
         bindDailyQuest()
+        loadLostTiles()
     }
 
     private fun bindDailyQuest() {
@@ -144,7 +243,10 @@ class FeedFragment : Fragment() {
             } else {
                 tvEmptyLeaderboard.visibility = View.GONE
                 rvLeaderboard.visibility = View.VISIBLE
-                adapter.submitList(players, FirebaseRepository.getCurrentUser()?.uid)
+                val useMiles = requireContext()
+                    .getSharedPreferences("known_prefs", Context.MODE_PRIVATE)
+                    .getBoolean("use_miles", true)
+                adapter.submitList(players, FirebaseRepository.getCurrentUser()?.uid, useMiles)
             }
         }
     }
@@ -201,10 +303,12 @@ class FeedFragment : Fragment() {
 
         private var items: List<UserProfile> = emptyList()
         private var currentUserUid: String? = null
+        private var useMiles: Boolean = true
 
-        fun submitList(newItems: List<UserProfile>, myUid: String?) {
+        fun submitList(newItems: List<UserProfile>, myUid: String?, useMiles: Boolean) {
             items = newItems
             currentUserUid = myUid
+            this.useMiles = useMiles
             notifyDataSetChanged()
         }
 
@@ -224,12 +328,12 @@ class FeedFragment : Fragment() {
             holder.tvPlayerXp.text = String.format(Locale.US, "%,d XP", player.totalXp)
 
             holder.tvPlayerSubstats.text = if (player.isPublicStats || isMe) {
-                String.format(
-                    Locale.US,
-                    "%d zones • %.1f mi",
-                    player.zonesUnlocked,
-                    player.milesLogged
-                )
+                val distText = if (useMiles) {
+                    String.format(Locale.US, "%.1f mi", player.milesLogged)
+                } else {
+                    String.format(Locale.US, "%.1f km", player.milesLogged * 1.60934)
+                }
+                String.format(Locale.US, "%d zones • %s", player.zonesUnlocked, distText)
             } else {
                 "Stats hidden by explorer"
             }

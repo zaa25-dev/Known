@@ -71,11 +71,23 @@ class LocationTrackingService : Service() {
                         reward = reward
                     )
 
+                    // If Turf Mode is active, also claim/fortify/raid this sector in the background
+                    // so now turf mode on/off records properly in the background too
+                    var isRivalAction = false
+                    if (prefs.getBoolean("turf_mode_enabled", false)) {
+                        val (turfResult, _) = FirebaseRepository.recordTurfTouch(cellId)
+                        if (turfResult.bonusXp > 0) {
+                            FirebaseRepository.awardBonusXp(turfResult.bonusXp)
+                        }
+                        isRivalAction = turfResult.action == "RAIDED" || turfResult.action == "CAPTURED"
+                    }
+
                     // Advance Daily Bounty progress in the background and award completion XP if finished
                     val questBonusXp = DailyQuestManager.recordProgress(
                         context = this@LocationTrackingService,
                         isNewDiscovery = isActuallyNew,
-                        isSpecialBonus = false
+                        isSpecialBonus = false,
+                        isRivalTurf = isRivalAction
                     )
                     if (questBonusXp > 0) {
                         FirebaseRepository.awardBonusXp(questBonusXp)

@@ -50,6 +50,13 @@ object DailyQuestManager {
             description = "Explore or revisit 5 sectors today",
             target = 5,
             xpReward = 150
+        ),
+        QuestTemplate(
+            id = "TURF_WAR",
+            title = "Turf War",
+            description = "Raid or capture 1 rival-controlled sector",
+            target = 1,
+            xpReward = 250
         )
     )
 
@@ -91,13 +98,13 @@ object DailyQuestManager {
         )
     }
 
-
-     // Every time you step into a square, check if it counts towards the daily quest.
-     // If it does, add the xp, if not, don't.
+    // Every time you step into a square, check if it counts towards the daily quest.
+    // If it does, add the xp, if not, don't.
     fun recordProgress(
         context: Context,
         isNewDiscovery: Boolean,
-        isSpecialBonus: Boolean
+        isSpecialBonus: Boolean,
+        isRivalTurf: Boolean = false
     ): Int {
         val quest = getTodayQuest(context)
         if (quest.isCompleted) return 0
@@ -106,6 +113,7 @@ object DailyQuestManager {
             "NEW_TURF" -> isNewDiscovery
             "GOLD_RUSH" -> isSpecialBonus
             "PATROL_ROUTE" -> true
+            "TURF_WAR" -> isRivalTurf
             else -> false
         }
 

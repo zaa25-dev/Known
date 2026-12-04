@@ -18,18 +18,18 @@
         android:id="@+id/tv_sheet_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:text="Sector Details"
         android:textAppearance="?attr/textAppearanceHeadlineSmall"
-        android:textStyle="bold"
-        android:text="Sector Details" />
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/tv_sheet_subtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
+        android:text="Newly Discovered (Tier 1)"
         android:textAppearance="?attr/textAppearanceBodyMedium"
-        android:textColor="?android:attr/textColorSecondary"
-        android:text="Newly Discovered (Tier 1)" />
+        android:textColor="?android:attr/textColorSecondary" />
 
     <com.google.android.material.divider.MaterialDivider
         android:layout_width="match_parent"
@@ -48,21 +48,22 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:text="Total Visits"
             android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?android:attr/textColorSecondary"
-            android:text="Total Visits" />
+            android:textColor="?android:attr/textColorSecondary" />
 
         <TextView
             android:id="@+id/tv_row1_value"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:text="1"
             android:textAppearance="?attr/textAppearanceBodyLarge"
-            android:textStyle="bold"
-            android:text="1" />
+            android:textStyle="bold" />
     </LinearLayout>
 
     <!-- Stat Row 2 -->
     <LinearLayout
+        android:id="@+id/row2_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
@@ -73,20 +74,50 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:text="First Explored"
             android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?android:attr/textColorSecondary"
-            android:text="First Explored" />
+            android:textColor="?android:attr/textColorSecondary" />
 
         <TextView
             android:id="@+id/tv_row2_value"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:text="Nov 30, 2026"
             android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textStyle="bold"
-            android:text="Nov 30, 2026" />
+            android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Action Button (Shown for Bonus Squares) -->
+    <!-- Tile Touch Mini-Leaderboard (Shown only when Turf Mode is active) -->
+    <!-- displays counts of whoevers touched the tile and ranks them -->
+    <LinearLayout
+        android:id="@+id/layout_tile_leaderboard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <com.google.android.material.divider.MaterialDivider
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="Tile Touch Leaderboard"
+            android:textAppearance="?attr/textAppearanceTitleSmall"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/container_tile_ranks"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+
+    <!-- Action Button (Shown for Bonus Squares or Rival Turf) -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_sheet_navigate"
         android:layout_width="match_parent"
