@@ -253,7 +253,7 @@ class MapFragment : Fragment(), OnMapReadyCallback {
             else -> "Mastered Zone (Tier 4)"
         }
 
-        tvTitle.text = "Territory Details"
+        tvTitle.text = "Turf Details"
         tvSubtitle.text = tierLabel
         tvRow1Label.text = "Total Visits"
         tvRow1Value.text = "${data.visitCount}"
@@ -304,7 +304,7 @@ class MapFragment : Fragment(), OnMapReadyCallback {
             val isMine = sector.ownerUid == myUid
             val totalTouches = sector.touches.values.sum().coerceAtLeast(1)
 
-            tvTitle.text = if (isMine) "Your Territory" else "Rival Turf • ${sector.ownerName}"
+            tvTitle.text = if (isMine) "Your Turf" else "Rival Turf • ${sector.ownerName}"
             tvSubtitle.text = if (isMine) {
                 "Each visit stacks +1 defense & climbs this tile's board"
             } else {
